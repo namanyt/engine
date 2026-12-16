@@ -1,9 +1,25 @@
 #include "assets/AssetRegistry.h"
 
+#if defined(_WIN32)
+#include <algorithm>
+#include <cctype>
+#endif
 #include <stdexcept>
 
 namespace engine
 {
+#if defined(_WIN32)
+namespace
+{
+std::string toLower(std::string value)
+{
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char character)
+                   { return static_cast<char>(std::tolower(character)); });
+    return value;
+}
+} // namespace
+#endif
+
 std::size_t AssetRegistry::discover(const std::filesystem::path& rootPath)
 {
     if (!std::filesystem::exists(rootPath))

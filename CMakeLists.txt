@@ -386,8 +386,6 @@ if(BUILD_EXAMPLES AND BUILD_ATMOSPHERIC_DEMO)
         examples/atmospheric_demo/src/SettingsOverlay.h
         examples/atmospheric_demo/src/StartupFlowOverlay.cpp
         examples/atmospheric_demo/src/StartupFlowOverlay.h
-        examples/atmospheric_demo/src/OverlaySoftwareCanvas.cpp
-        examples/atmospheric_demo/src/OverlaySoftwareCanvas.h
         examples/atmospheric_demo/src/VnScript.cpp
         examples/atmospheric_demo/src/VnScript.h
         examples/atmospheric_demo/src/SceneRuntime.cpp
@@ -416,6 +414,14 @@ if(BUILD_EXAMPLES AND BUILD_ATMOSPHERIC_DEMO)
         examples/atmospheric_demo/src/TestWorldScene.cpp
         examples/atmospheric_demo/src/TestWorldScene.h
     )
+
+    if(NOT WIN32)
+        target_sources(atmospheric_demo
+            PRIVATE
+                examples/atmospheric_demo/src/OverlaySoftwareCanvas.cpp
+                examples/atmospheric_demo/src/OverlaySoftwareCanvas.h
+        )
+    endif()
 
     target_include_directories(atmospheric_demo
         PRIVATE

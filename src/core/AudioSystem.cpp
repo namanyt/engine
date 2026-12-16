@@ -9,6 +9,9 @@
 #include <stdexcept>
 #include <utility>
 
+#if defined(_WIN32) && !defined(NOMINMAX)
+#define NOMINMAX
+#endif
 #define MINIAUDIO_IMPLEMENTATION
 #include <miniaudio.h>
 
