@@ -162,12 +162,14 @@ void RenderProfiler::resolveGpuSlot(unsigned int slot)
             continue;
         }
 
-        unsigned long long startTime = 0;
-        unsigned long long endTime = 0;
+        GLuint64 startTime = 0;
+        GLuint64 endTime = 0;
         glGetQueryObjectui64v(pass.startQueries[slot], GL_QUERY_RESULT, &startTime);
         glGetQueryObjectui64v(pass.endQueries[slot], GL_QUERY_RESULT, &endTime);
-        pass.lastMilliseconds =
-            endTime >= startTime ? nanosecondsToMilliseconds(endTime - startTime) : 0.0f;
+        pass.lastMilliseconds = endTime >= startTime
+                                    ? nanosecondsToMilliseconds(
+                                          static_cast<std::uint64_t>(endTime - startTime))
+                                    : 0.0f;
         pass.pending[slot] = false;
     }
 }

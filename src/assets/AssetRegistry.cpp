@@ -1,21 +1,9 @@
 #include "assets/AssetRegistry.h"
 
-#include <algorithm>
-#include <cctype>
 #include <stdexcept>
 
 namespace engine
 {
-namespace
-{
-std::string toLower(std::string value)
-{
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char character)
-                   { return static_cast<char>(std::tolower(character)); });
-    return value;
-}
-} // namespace
-
 std::size_t AssetRegistry::discover(const std::filesystem::path& rootPath)
 {
     if (!std::filesystem::exists(rootPath))
