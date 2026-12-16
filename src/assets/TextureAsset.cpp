@@ -18,6 +18,23 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <wincodec.h>
+#else
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_BMP
+#define STBI_ONLY_TGA
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#include <stb_image.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 #endif
 
 namespace engine
@@ -304,6 +321,38 @@ DecodedTexture decodeHdr(const std::filesystem::path& path)
     return texture;
 }
 
+#if !defined(_WIN32)
+DecodedTexture decodeWithStbImage(const std::filesystem::path& path)
+{
+    int width = 0;
+    int height = 0;
+    int sourceChannels = 0;
+    const std::string pathString = path.string();
+    stbi_uc* pixels = stbi_load(pathString.c_str(), &width, &height, &sourceChannels, 4);
+    if (pixels == nullptr || width <= 0 || height <= 0)
+    {
+        const char* reason = stbi_failure_reason();
+        if (pixels != nullptr)
+        {
+            stbi_image_free(pixels);
+        }
+
+        throw std::runtime_error("Failed to decode texture file '" + pathString + "': " +
+                                 (reason != nullptr ? reason : "unknown error"));
+    }
+
+    DecodedTexture texture{};
+    texture.width = width;
+    texture.height = height;
+    texture.channelCount = 4;
+    const std::size_t pixelCount =
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    texture.bytes.assign(pixels, pixels + pixelCount * 4u);
+    stbi_image_free(pixels);
+    return texture;
+}
+#endif
+
 DecodedTexture decodeTextureFile(const std::filesystem::path& path)
 {
     if (path.extension() == ".hdr")
@@ -314,8 +363,7 @@ DecodedTexture decodeTextureFile(const std::filesystem::path& path)
 #if defined(_WIN32)
     return decodeWithWic(path);
 #else
-    (void)path;
-    throw std::runtime_error("Texture decoding is only implemented on Windows in this phase.");
+    return decodeWithStbImage(path);
 #endif
 }
 

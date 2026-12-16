@@ -102,6 +102,13 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     target_compile_options(tinygltf PRIVATE -w)
 endif()
 
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(
+        src/assets/TextureAsset.cpp
+        PROPERTIES COMPILE_OPTIONS "-Wno-stringop-overflow"
+    )
+endif()
+
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Release" AND EXISTS "${IMGUI_SOURCE_DIR}/imgui.h")
     add_library(imgui STATIC
         ${IMGUI_SOURCE_DIR}/imgui.cpp
@@ -489,6 +496,7 @@ if(BUILD_TESTING)
             "${CMAKE_SOURCE_DIR}/src"
             "${GLAD_INCLUDE_DIR}"
             "${CMAKE_SOURCE_DIR}/external/miniaudio"
+            "${CMAKE_SOURCE_DIR}/external/tinygltf"
     )
 
     target_link_libraries(SmokeTests
