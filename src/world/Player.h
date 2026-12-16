@@ -37,6 +37,6 @@ class Player final
     bool m_grounded = true;
     float m_collisionRadius = 0.42f;
     float m_collisionHeight = 1.8f;
-    float m_eyeHeight = 1.64f;
+    float m_eyeHeight = 1.404f;
 };
 } // namespace engine

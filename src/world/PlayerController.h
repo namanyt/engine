@@ -114,8 +114,8 @@ class PlayerController final
     float m_crouchingHeight = 1.2f;
     float m_cameraBobAmount = 1.6667f;
     float m_cameraBobBlendSpeed = 8.0f;
-    float m_standingEyeHeight = 1.64f;
-    float m_crouchedEyeHeight = 1.02f;
+    float m_standingEyeHeight = 1.404f;
+    float m_crouchedEyeHeight = 0.936f;
     float m_stepHeight = 0.55f;
     float m_supportProbeDistance = 0.18f;
     float m_maxSlopeAngleDegrees = 48.0f;

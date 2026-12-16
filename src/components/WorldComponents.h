@@ -184,9 +184,9 @@ struct GroundingComponent final
 /// @brief Camera presentation parameters (head bob, breathing, landing dip).
 struct CameraPresentationComponent final
 {
-    float standingEyeHeight = 1.64f;    ///< Eye height when standing (meters).
-    float crouchedEyeHeight = 1.02f;    ///< Eye height when crouching (meters).
-    float currentEyeHeight = 1.64f;     ///< Current interpolated eye height.
+    float standingEyeHeight = 1.404f;   ///< Eye height when standing (meters).
+    float crouchedEyeHeight = 0.936f;   ///< Eye height when crouching (meters).
+    float currentEyeHeight = 1.404f;    ///< Current interpolated eye height.
     float bobBlend = 0.0f;              ///< Head bob intensity blend factor.
     float bobPhase = 0.0f;              ///< Current head bob cycle phase.
     float breathingPhase = 0.0f;        ///< Breathing animation phase.
@@ -235,7 +235,7 @@ struct PlayerControllerComponent final
 /// @brief Camera component with orientation and projection settings.
 struct CameraComponent final
 {
-    float eyeHeight = 1.64f;                   ///< Camera height above entity origin (meters).
+    float eyeHeight = 1.404f;                  ///< Camera height above entity origin (meters).
     bool active = false;                       ///< Whether this camera is currently active.
     bool debugFreeCamera = false;              ///< Whether free-camera debug mode is enabled.
     float yawDegrees = -90.0f;                 ///< Horizontal rotation angle (degrees).
