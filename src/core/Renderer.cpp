@@ -216,6 +216,19 @@ void Renderer::draw(const Mesh& mesh, const Material& material, const Mat4& mode
     shader.setMat4("uModel", modelMatrix);
     applyFrameState(shader, frameUniforms);
     applyMaterialState(shader, material);
+
+    shader.setInt("uBaseColorTexture", 1);
+    if (material.hasBaseColorTexture && material.baseColorTextureId != 0)
+    {
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D, material.baseColorTextureId);
+        shader.setFloat("uBaseColorTextureEnabled", 1.0f);
+    }
+    else
+    {
+        shader.setFloat("uBaseColorTextureEnabled", 0.0f);
+    }
+
     applyLocalLightState(shader, frameUniforms);
     shader.setFloat("uOpacity", opacity);
 

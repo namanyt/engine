@@ -30,5 +30,7 @@ struct Material final
     float specularStrength = 0.28f;
     float softness = 0.0f;
     float atmosphericResponse = 1.0f;
+    unsigned int baseColorTextureId = 0; ///< GL texture for base color (0 = none).
+    bool hasBaseColorTexture = false;    ///< Whether baseColorTextureId is valid.
 };
 } // namespace engine
