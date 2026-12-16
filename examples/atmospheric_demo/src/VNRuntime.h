@@ -167,6 +167,7 @@ class VNRuntime final : public RuntimeMode
     bool m_sceneDirty = false;
     bool m_prepared = false;
     bool m_finished = false;
+    bool m_debugSuppressOverlayBuilds = false;
     OverlayView m_overlayView = OverlayView::None;
     PauseMenuSelection m_pauseSelection = PauseMenuSelection::None;
 

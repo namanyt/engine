@@ -735,18 +735,36 @@ void VNRuntime::executeInstruction(const VnInstruction& instruction)
         m_sceneDirty = true;
         return;
     case VnCommandType::Name:
+    {
+        const bool hadDialogueChrome =
+            !m_sceneState.speakerName.empty() || !m_sceneState.dialogueText.empty();
         m_sceneState.speakerName = instruction.text;
+        const bool hasDialogueChrome =
+            !m_sceneState.speakerName.empty() || !m_sceneState.dialogueText.empty();
         m_dialogueDirty = true;
-        m_sceneDirty = true;
+        if (hadDialogueChrome != hasDialogueChrome)
+        {
+            m_sceneDirty = true;
+        }
         return;
+    }
     case VnCommandType::Text:
+    {
+        const bool hadDialogueChrome =
+            !m_sceneState.speakerName.empty() || !m_sceneState.dialogueText.empty();
         m_sceneState.dialogueText = instruction.text;
+        const bool hasDialogueChrome =
+            !m_sceneState.speakerName.empty() || !m_sceneState.dialogueText.empty();
         m_dialogueDirty = true;
-        m_sceneDirty = true;
+        if (hadDialogueChrome != hasDialogueChrome)
+        {
+            m_sceneDirty = true;
+        }
         m_waitingForAdvance = true;
         resetTypewriter();
         commitVisualState(false, 0.0f);
         return;
+    }
     case VnCommandType::Wait:
         commitVisualState(false, 0.0f);
         m_waitRemainingSeconds = std::max(0.0f, instruction.durationSeconds);
@@ -805,6 +823,18 @@ void VNRuntime::finalizeFadeIfComplete()
 
 void VNRuntime::commitVisualState(bool useFade, float fadeDurationSeconds)
 {
+    if (m_debugSuppressOverlayBuilds)
+    {
+        m_sceneDirty = false;
+        m_dialogueDirty = false;
+        m_transitionSourceOverlay.reset();
+        m_transitionTargetOverlay.reset();
+        m_transitionElapsedSeconds = 0.0f;
+        m_transitionDurationSeconds =
+            useFade && fadeDurationSeconds > 0.0f ? std::max(0.001f, fadeDurationSeconds) : 0.0f;
+        return;
+    }
+
     const bool rebuildSceneOverlay = m_sceneDirty || !m_activeOverlay.valid() || useFade;
     if (!rebuildSceneOverlay && !m_dialogueDirty)
     {
@@ -1219,6 +1249,7 @@ void VNRuntime::rebuildDebugCheckpoints()
     const DebugPlaybackMode previousPlaybackMode = m_debugPlaybackMode;
     const std::size_t requestedCheckpointIndex = m_debugCheckpointIndex;
     m_debugPlaybackMode = DebugPlaybackMode::Paused;
+    m_debugSuppressOverlayBuilds = true;
 
     resetRuntimeState();
 
@@ -1248,6 +1279,7 @@ void VNRuntime::rebuildDebugCheckpoints()
         captureCheckpoint();
     }
     m_debugSuppressRuntimeTransitions = false;
+    m_debugSuppressOverlayBuilds = false;
 
     if (m_debugCheckpoints.empty())
     {
