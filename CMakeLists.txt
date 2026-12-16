@@ -107,6 +107,10 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         src/assets/TextureAsset.cpp
         PROPERTIES COMPILE_OPTIONS "-Wno-stringop-overflow"
     )
+    set_source_files_properties(
+        examples/atmospheric_demo/src/StartupFlowOverlay.cpp
+        PROPERTIES COMPILE_OPTIONS "-Wno-stringop-overflow"
+    )
 endif()
 
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Release" AND EXISTS "${IMGUI_SOURCE_DIR}/imgui.h")
@@ -382,6 +386,8 @@ if(BUILD_EXAMPLES AND BUILD_ATMOSPHERIC_DEMO)
         examples/atmospheric_demo/src/SettingsOverlay.h
         examples/atmospheric_demo/src/StartupFlowOverlay.cpp
         examples/atmospheric_demo/src/StartupFlowOverlay.h
+        examples/atmospheric_demo/src/OverlaySoftwareCanvas.cpp
+        examples/atmospheric_demo/src/OverlaySoftwareCanvas.h
         examples/atmospheric_demo/src/VnScript.cpp
         examples/atmospheric_demo/src/VnScript.h
         examples/atmospheric_demo/src/SceneRuntime.cpp
@@ -415,6 +421,8 @@ if(BUILD_EXAMPLES AND BUILD_ATMOSPHERIC_DEMO)
     target_include_directories(atmospheric_demo
         PRIVATE
             "${CMAKE_SOURCE_DIR}/examples/atmospheric_demo/src"
+            "${CMAKE_SOURCE_DIR}/external/tinygltf"
+            "${CMAKE_SOURCE_DIR}/external/stb"
     )
 
     target_compile_definitions(atmospheric_demo

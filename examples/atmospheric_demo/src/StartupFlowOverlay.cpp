@@ -24,6 +24,56 @@
 #endif
 #include <windows.h>
 #include <wincodec.h>
+#else
+#include "OverlaySoftwareCanvas.h"
+
+#include <cstdint>
+
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#define STBI_ONLY_JPEG
+#define STBI_ONLY_BMP
+#define STBI_ONLY_TGA
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wsign-compare"
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
+#endif
+#include <stb_image.h>
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+using COLORREF = std::uint32_t;
+using UINT = unsigned int;
+using LONG = int;
+
+struct RECT final
+{
+    LONG left = 0;
+    LONG top = 0;
+    LONG right = 0;
+    LONG bottom = 0;
+};
+
+inline COLORREF RGB(int red, int green, int blue) noexcept
+{
+    return static_cast<COLORREF>((red & 0xFF) | ((green & 0xFF) << 8) | ((blue & 0xFF) << 16));
+}
+
+constexpr int FW_NORMAL = 400;
+constexpr int FW_SEMIBOLD = 600;
+constexpr UINT DT_LEFT = 0x00000000u;
+constexpr UINT DT_TOP = 0x00000000u;
+constexpr UINT DT_CENTER = 0x00000001u;
+constexpr UINT DT_RIGHT = 0x00000002u;
+constexpr UINT DT_VCENTER = 0x00000004u;
+constexpr UINT DT_WORDBREAK = 0x00000010u;
+constexpr UINT DT_SINGLELINE = 0x00000020u;
+
+using HDC = engine::OverlaySoftwareCanvas*;
 #endif
 
 namespace
@@ -64,72 +114,11 @@ unsigned int uploadTexture(const std::vector<std::uint8_t>& rgbaPixels, int widt
     return textureId;
 }
 
-#if defined(_WIN32)
 struct DecodedImage final
 {
     int width = 0;
     int height = 0;
     std::vector<std::uint8_t> rgbaBytes;
-};
-
-template <typename T> struct ComReleaser final
-{
-    void operator()(T* value) const noexcept
-    {
-        if (value != nullptr)
-        {
-            value->Release();
-        }
-    }
-};
-
-template <typename T> using ComPtr = std::unique_ptr<T, ComReleaser<T>>;
-
-class ScopedCom final
-{
-  public:
-    ScopedCom()
-    {
-        const HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-        if (result == S_OK || result == S_FALSE)
-        {
-            m_shouldUninitialize = true;
-            return;
-        }
-
-        if (result != RPC_E_CHANGED_MODE)
-        {
-            throw std::runtime_error("Failed to initialize COM for startup overlay decoding.");
-        }
-    }
-
-    ~ScopedCom()
-    {
-        if (m_shouldUninitialize)
-        {
-            CoUninitialize();
-        }
-    }
-
-  private:
-    bool m_shouldUninitialize = false;
-};
-
-struct FontScope final
-{
-    explicit FontScope(HFONT font) : handle(font) {}
-    ~FontScope()
-    {
-        if (handle != nullptr)
-        {
-            DeleteObject(handle);
-        }
-    }
-
-    FontScope(const FontScope&) = delete;
-    FontScope& operator=(const FontScope&) = delete;
-
-    HFONT handle = nullptr;
 };
 
 struct PaintTextCommand final
@@ -153,84 +142,10 @@ std::wstring widen(std::string_view text)
     return std::wstring{text.begin(), text.end()};
 }
 
-void throwIfFailed(HRESULT result, const std::string& message)
-{
-    if (FAILED(result))
-    {
-        std::ostringstream stream;
-        stream << message << " (HRESULT=0x" << std::hex << static_cast<unsigned long>(result)
-               << ')';
-        throw std::runtime_error(stream.str());
-    }
-}
-
-DecodedImage decodeWithWic(const std::filesystem::path& path)
-{
-    ScopedCom com;
-
-    IWICImagingFactory* factoryRaw = nullptr;
-    throwIfFailed(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
-                                   IID_IWICImagingFactory, reinterpret_cast<void**>(&factoryRaw)),
-                  "Failed to create WIC imaging factory.");
-    ComPtr<IWICImagingFactory> factory(factoryRaw);
-
-    IWICBitmapDecoder* decoderRaw = nullptr;
-    throwIfFailed(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
-                                                     WICDecodeMetadataCacheOnLoad, &decoderRaw),
-                  "Failed to open startup overlay backdrop: " + path.string());
-    ComPtr<IWICBitmapDecoder> decoder(decoderRaw);
-
-    IWICBitmapFrameDecode* frameRaw = nullptr;
-    throwIfFailed(decoder->GetFrame(0, &frameRaw),
-                  "Failed to read backdrop frame: " + path.string());
-    ComPtr<IWICBitmapFrameDecode> frame(frameRaw);
-
-    UINT width = 0;
-    UINT height = 0;
-    throwIfFailed(frame->GetSize(&width, &height),
-                  "Failed to read backdrop dimensions: " + path.string());
-
-    IWICFormatConverter* converterRaw = nullptr;
-    throwIfFailed(factory->CreateFormatConverter(&converterRaw),
-                  "Failed to create WIC format converter.");
-    ComPtr<IWICFormatConverter> converter(converterRaw);
-
-    throwIfFailed(converter->Initialize(frame.get(), GUID_WICPixelFormat32bppRGBA,
-                                        WICBitmapDitherTypeNone, nullptr, 0.0,
-                                        WICBitmapPaletteTypeCustom),
-                  "Failed to convert backdrop to RGBA8: " + path.string());
-
-    DecodedImage image{};
-    image.width = static_cast<int>(width);
-    image.height = static_cast<int>(height);
-    image.rgbaBytes.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
-    throwIfFailed(converter->CopyPixels(nullptr, width * 4u,
-                                        static_cast<UINT>(image.rgbaBytes.size()),
-                                        image.rgbaBytes.data()),
-                  "Failed to copy backdrop pixels: " + path.string());
-    return image;
-}
-
-std::vector<std::uint8_t> rgbaToPremultipliedBgra(const DecodedImage& image)
-{
-    std::vector<std::uint8_t> bgraBytes(image.rgbaBytes.size(), 0);
-    for (std::size_t index = 0; index + 3 < image.rgbaBytes.size(); index += 4)
-    {
-        const float alpha = static_cast<float>(image.rgbaBytes[index + 3]) / 255.0f;
-        bgraBytes[index + 0] = static_cast<std::uint8_t>(
-            std::clamp(static_cast<float>(image.rgbaBytes[index + 2]) * alpha, 0.0f, 255.0f) +
-            0.5f);
-        bgraBytes[index + 1] = static_cast<std::uint8_t>(
-            std::clamp(static_cast<float>(image.rgbaBytes[index + 1]) * alpha, 0.0f, 255.0f) +
-            0.5f);
-        bgraBytes[index + 2] = static_cast<std::uint8_t>(
-            std::clamp(static_cast<float>(image.rgbaBytes[index + 0]) * alpha, 0.0f, 255.0f) +
-            0.5f);
-        bgraBytes[index + 3] = image.rgbaBytes[index + 3];
-    }
-
-    return bgraBytes;
-}
+void drawTextCommand(HDC deviceContext, const PaintTextCommand& command, const wchar_t* faceName);
+void fillSolidRect(HDC deviceContext, const RECT& bounds, COLORREF color);
+void fillRoundedRect(HDC deviceContext, const RECT& bounds, COLORREF color, int radius);
+void frameRoundedRect(HDC deviceContext, const RECT& bounds, COLORREF color, int radius);
 
 RECT coverBounds(const RECT& destinationBounds, int sourceWidth, int sourceHeight)
 {
@@ -251,159 +166,9 @@ RECT coverBounds(const RECT& destinationBounds, int sourceWidth, int sourceHeigh
     return RECT{left, top, left + scaledWidth, top + scaledHeight};
 }
 
-void drawDecodedImage(HDC deviceContext, const DecodedImage& image, const RECT& destinationBounds)
-{
-    if (deviceContext == nullptr || image.width <= 0 || image.height <= 0)
-    {
-        return;
-    }
-
-    BITMAPINFO bitmapInfo{};
-    bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bitmapInfo.bmiHeader.biWidth = image.width;
-    bitmapInfo.bmiHeader.biHeight = -image.height;
-    bitmapInfo.bmiHeader.biPlanes = 1;
-    bitmapInfo.bmiHeader.biBitCount = 32;
-    bitmapInfo.bmiHeader.biCompression = BI_RGB;
-
-    void* pixelMemory = nullptr;
-    HDC sourceContext = CreateCompatibleDC(deviceContext);
-    if (sourceContext == nullptr)
-    {
-        throw std::runtime_error(
-            "Failed to create a source device context for overlay image composition.");
-    }
-
-    HBITMAP bitmap =
-        CreateDIBSection(sourceContext, &bitmapInfo, DIB_RGB_COLORS, &pixelMemory, nullptr, 0);
-    if (bitmap == nullptr || pixelMemory == nullptr)
-    {
-        DeleteDC(sourceContext);
-        throw std::runtime_error(
-            "Failed to allocate a source bitmap for overlay image composition.");
-    }
-
-    const std::vector<std::uint8_t> bgraBytes = rgbaToPremultipliedBgra(image);
-    std::memcpy(pixelMemory, bgraBytes.data(), bgraBytes.size());
-
-    HGDIOBJ previousBitmap = SelectObject(sourceContext, bitmap);
-    const BLENDFUNCTION blendFunction{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-    const int width = destinationBounds.right - destinationBounds.left;
-    const int height = destinationBounds.bottom - destinationBounds.top;
-    if (!AlphaBlend(deviceContext, destinationBounds.left, destinationBounds.top, width, height,
-                    sourceContext, 0, 0, image.width, image.height, blendFunction))
-    {
-        SelectObject(sourceContext, previousBitmap);
-        DeleteObject(bitmap);
-        DeleteDC(sourceContext);
-        throw std::runtime_error("Failed to alpha blend an overlay image.");
-    }
-
-    SelectObject(sourceContext, previousBitmap);
-    DeleteObject(bitmap);
-    DeleteDC(sourceContext);
-}
-
 std::filesystem::path resolveMenuBackdropPath(const engine::AssetManager& assetManager)
 {
     return assetManager.resolveAssetPath(std::filesystem::path("textures") / "background.png");
-}
-
-void copyScaledBackdropToBgra(const DecodedImage& image, std::uint8_t* destination)
-{
-    if (image.width <= 0 || image.height <= 0 || destination == nullptr)
-    {
-        return;
-    }
-
-    const float sourceWidth = static_cast<float>(image.width);
-    const float sourceHeight = static_cast<float>(image.height);
-    const float scale = std::max(static_cast<float>(kOverlayWidth) / sourceWidth,
-                                 static_cast<float>(kOverlayHeight) / sourceHeight);
-    const float sampleWidth = static_cast<float>(kOverlayWidth) / scale;
-    const float sampleHeight = static_cast<float>(kOverlayHeight) / scale;
-    const float xOffset = (sourceWidth - sampleWidth) * 0.5f;
-    const float yOffset = (sourceHeight - sampleHeight) * 0.5f;
-
-    for (int y = 0; y < kOverlayHeight; ++y)
-    {
-        const float sourceY =
-            yOffset +
-            ((static_cast<float>(y) + 0.5f) / static_cast<float>(kOverlayHeight)) * sampleHeight;
-        const int sampleY = std::clamp(static_cast<int>(sourceY), 0, image.height - 1);
-        for (int x = 0; x < kOverlayWidth; ++x)
-        {
-            const float sourceX =
-                xOffset +
-                ((static_cast<float>(x) + 0.5f) / static_cast<float>(kOverlayWidth)) * sampleWidth;
-            const int sampleX = std::clamp(static_cast<int>(sourceX), 0, image.width - 1);
-
-            const std::size_t sourceIndex =
-                (static_cast<std::size_t>(sampleY) * static_cast<std::size_t>(image.width) +
-                 static_cast<std::size_t>(sampleX)) *
-                4u;
-            const float red = static_cast<float>(image.rgbaBytes[sourceIndex + 0]) / 255.0f;
-            const float green = static_cast<float>(image.rgbaBytes[sourceIndex + 1]) / 255.0f;
-            const float blue = static_cast<float>(image.rgbaBytes[sourceIndex + 2]) / 255.0f;
-            const float luminance = red * 0.299f + green * 0.587f + blue * 0.114f;
-
-            const float gradedRed = ((red * 0.86f + luminance * 0.14f) * 0.74f) + 0.03f;
-            const float gradedGreen = ((green * 0.86f + luminance * 0.14f) * 0.74f) + 0.04f;
-            const float gradedBlue = ((blue * 0.86f + luminance * 0.14f) * 0.74f) + 0.05f;
-
-            const std::size_t destinationIndex =
-                (static_cast<std::size_t>(y) * static_cast<std::size_t>(kOverlayWidth) +
-                 static_cast<std::size_t>(x)) *
-                4u;
-            destination[destinationIndex + 0] =
-                static_cast<std::uint8_t>(std::clamp(gradedBlue, 0.0f, 1.0f) * 255.0f + 0.5f);
-            destination[destinationIndex + 1] =
-                static_cast<std::uint8_t>(std::clamp(gradedGreen, 0.0f, 1.0f) * 255.0f + 0.5f);
-            destination[destinationIndex + 2] =
-                static_cast<std::uint8_t>(std::clamp(gradedRed, 0.0f, 1.0f) * 255.0f + 0.5f);
-            destination[destinationIndex + 3] = 255;
-        }
-    }
-}
-
-int pointSizeToPixels(int pointSize)
-{
-    HDC screenDc = GetDC(nullptr);
-    const int dpi = screenDc != nullptr ? GetDeviceCaps(screenDc, LOGPIXELSY) : 96;
-    if (screenDc != nullptr)
-    {
-        ReleaseDC(nullptr, screenDc);
-    }
-
-    return -MulDiv(pointSize, dpi, 72);
-}
-
-void drawTextCommand(HDC deviceContext, const PaintTextCommand& command, const wchar_t* faceName)
-{
-    FontScope font(CreateFontW(pointSizeToPixels(command.pointSize), 0, 0, 0, command.weight, FALSE,
-                               FALSE, FALSE, DEFAULT_CHARSET, OUT_OUTLINE_PRECIS,
-                               CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
-                               VARIABLE_PITCH | FF_DONTCARE, faceName));
-    if (font.handle == nullptr)
-    {
-        throw std::runtime_error("Failed to create a startup flow overlay font.");
-    }
-
-    HGDIOBJ previousFont = SelectObject(deviceContext, font.handle);
-    SetBkMode(deviceContext, TRANSPARENT);
-    SetTextColor(deviceContext, command.color);
-
-    RECT bounds = command.bounds;
-    DrawTextW(deviceContext, command.text.c_str(), -1, &bounds, command.format);
-
-    SelectObject(deviceContext, previousFont);
-}
-
-void fillSolidRect(HDC deviceContext, const RECT& bounds, COLORREF color)
-{
-    HBRUSH brush = CreateSolidBrush(color);
-    FillRect(deviceContext, &bounds, brush);
-    DeleteObject(brush);
 }
 
 RECT toWinRect(const engine::overlayui::Rect& rect)
@@ -430,31 +195,6 @@ localizeSettingsItem(const engine::SettingsPanelItemViewModel& item, float offse
         option.bounds = offsetRect(option.bounds, offsetX, offsetY);
     }
     return localized;
-}
-
-void fillRoundedRect(HDC deviceContext, const RECT& bounds, COLORREF color, int radius)
-{
-    HBRUSH brush = CreateSolidBrush(color);
-    HPEN pen = CreatePen(PS_NULL, 0, color);
-    HGDIOBJ previousBrush = SelectObject(deviceContext, brush);
-    HGDIOBJ previousPen = SelectObject(deviceContext, pen);
-    RoundRect(deviceContext, bounds.left, bounds.top, bounds.right, bounds.bottom, radius, radius);
-    SelectObject(deviceContext, previousPen);
-    SelectObject(deviceContext, previousBrush);
-    DeleteObject(pen);
-    DeleteObject(brush);
-}
-
-void frameRoundedRect(HDC deviceContext, const RECT& bounds, COLORREF color, int radius)
-{
-    HBRUSH brush = static_cast<HBRUSH>(GetStockObject(HOLLOW_BRUSH));
-    HPEN pen = CreatePen(PS_SOLID, 1, color);
-    HGDIOBJ previousBrush = SelectObject(deviceContext, brush);
-    HGDIOBJ previousPen = SelectObject(deviceContext, pen);
-    RoundRect(deviceContext, bounds.left, bounds.top, bounds.right, bounds.bottom, radius, radius);
-    SelectObject(deviceContext, previousPen);
-    SelectObject(deviceContext, previousBrush);
-    DeleteObject(pen);
 }
 
 bool intersects(const engine::overlayui::Rect& left, const engine::overlayui::Rect& right)
@@ -630,6 +370,321 @@ void paintVisualNovelDialogueText(HDC deviceContext,
                                          DT_RIGHT | DT_VCENTER | DT_SINGLELINE},
                         L"Segoe UI");
     }
+}
+
+#if defined(_WIN32)
+template <typename T> struct ComReleaser final
+{
+    void operator()(T* value) const noexcept
+    {
+        if (value != nullptr)
+        {
+            value->Release();
+        }
+    }
+};
+
+template <typename T> using ComPtr = std::unique_ptr<T, ComReleaser<T>>;
+
+class ScopedCom final
+{
+  public:
+    ScopedCom()
+    {
+        const HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        if (result == S_OK || result == S_FALSE)
+        {
+            m_shouldUninitialize = true;
+            return;
+        }
+
+        if (result != RPC_E_CHANGED_MODE)
+        {
+            throw std::runtime_error("Failed to initialize COM for startup overlay decoding.");
+        }
+    }
+
+    ~ScopedCom()
+    {
+        if (m_shouldUninitialize)
+        {
+            CoUninitialize();
+        }
+    }
+
+  private:
+    bool m_shouldUninitialize = false;
+};
+
+struct FontScope final
+{
+    explicit FontScope(HFONT font) : handle(font) {}
+    ~FontScope()
+    {
+        if (handle != nullptr)
+        {
+            DeleteObject(handle);
+        }
+    }
+
+    FontScope(const FontScope&) = delete;
+    FontScope& operator=(const FontScope&) = delete;
+
+    HFONT handle = nullptr;
+};
+
+void throwIfFailed(HRESULT result, const std::string& message)
+{
+    if (FAILED(result))
+    {
+        std::ostringstream stream;
+        stream << message << " (HRESULT=0x" << std::hex << static_cast<unsigned long>(result)
+               << ')';
+        throw std::runtime_error(stream.str());
+    }
+}
+
+DecodedImage decodeWithWic(const std::filesystem::path& path)
+{
+    ScopedCom com;
+
+    IWICImagingFactory* factoryRaw = nullptr;
+    throwIfFailed(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                   IID_IWICImagingFactory, reinterpret_cast<void**>(&factoryRaw)),
+                  "Failed to create WIC imaging factory.");
+    ComPtr<IWICImagingFactory> factory(factoryRaw);
+
+    IWICBitmapDecoder* decoderRaw = nullptr;
+    throwIfFailed(factory->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ,
+                                                     WICDecodeMetadataCacheOnLoad, &decoderRaw),
+                  "Failed to open startup overlay backdrop: " + path.string());
+    ComPtr<IWICBitmapDecoder> decoder(decoderRaw);
+
+    IWICBitmapFrameDecode* frameRaw = nullptr;
+    throwIfFailed(decoder->GetFrame(0, &frameRaw),
+                  "Failed to read backdrop frame: " + path.string());
+    ComPtr<IWICBitmapFrameDecode> frame(frameRaw);
+
+    UINT width = 0;
+    UINT height = 0;
+    throwIfFailed(frame->GetSize(&width, &height),
+                  "Failed to read backdrop dimensions: " + path.string());
+
+    IWICFormatConverter* converterRaw = nullptr;
+    throwIfFailed(factory->CreateFormatConverter(&converterRaw),
+                  "Failed to create WIC format converter.");
+    ComPtr<IWICFormatConverter> converter(converterRaw);
+
+    throwIfFailed(converter->Initialize(frame.get(), GUID_WICPixelFormat32bppRGBA,
+                                        WICBitmapDitherTypeNone, nullptr, 0.0,
+                                        WICBitmapPaletteTypeCustom),
+                  "Failed to convert backdrop to RGBA8: " + path.string());
+
+    DecodedImage image{};
+    image.width = static_cast<int>(width);
+    image.height = static_cast<int>(height);
+    image.rgbaBytes.resize(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4u);
+    throwIfFailed(converter->CopyPixels(nullptr, width * 4u,
+                                        static_cast<UINT>(image.rgbaBytes.size()),
+                                        image.rgbaBytes.data()),
+                  "Failed to copy backdrop pixels: " + path.string());
+    return image;
+}
+
+std::vector<std::uint8_t> rgbaToPremultipliedBgra(const DecodedImage& image)
+{
+    std::vector<std::uint8_t> bgraBytes(image.rgbaBytes.size(), 0);
+    for (std::size_t index = 0; index + 3 < image.rgbaBytes.size(); index += 4)
+    {
+        const float alpha = static_cast<float>(image.rgbaBytes[index + 3]) / 255.0f;
+        bgraBytes[index + 0] = static_cast<std::uint8_t>(
+            std::clamp(static_cast<float>(image.rgbaBytes[index + 2]) * alpha, 0.0f, 255.0f) +
+            0.5f);
+        bgraBytes[index + 1] = static_cast<std::uint8_t>(
+            std::clamp(static_cast<float>(image.rgbaBytes[index + 1]) * alpha, 0.0f, 255.0f) +
+            0.5f);
+        bgraBytes[index + 2] = static_cast<std::uint8_t>(
+            std::clamp(static_cast<float>(image.rgbaBytes[index + 0]) * alpha, 0.0f, 255.0f) +
+            0.5f);
+        bgraBytes[index + 3] = image.rgbaBytes[index + 3];
+    }
+
+    return bgraBytes;
+}
+
+void drawDecodedImage(HDC deviceContext, const DecodedImage& image, const RECT& destinationBounds)
+{
+    if (deviceContext == nullptr || image.width <= 0 || image.height <= 0)
+    {
+        return;
+    }
+
+    BITMAPINFO bitmapInfo{};
+    bitmapInfo.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+    bitmapInfo.bmiHeader.biWidth = image.width;
+    bitmapInfo.bmiHeader.biHeight = -image.height;
+    bitmapInfo.bmiHeader.biPlanes = 1;
+    bitmapInfo.bmiHeader.biBitCount = 32;
+    bitmapInfo.bmiHeader.biCompression = BI_RGB;
+
+    void* pixelMemory = nullptr;
+    HDC sourceContext = CreateCompatibleDC(deviceContext);
+    if (sourceContext == nullptr)
+    {
+        throw std::runtime_error(
+            "Failed to create a source device context for overlay image composition.");
+    }
+
+    HBITMAP bitmap =
+        CreateDIBSection(sourceContext, &bitmapInfo, DIB_RGB_COLORS, &pixelMemory, nullptr, 0);
+    if (bitmap == nullptr || pixelMemory == nullptr)
+    {
+        DeleteDC(sourceContext);
+        throw std::runtime_error(
+            "Failed to allocate a source bitmap for overlay image composition.");
+    }
+
+    const std::vector<std::uint8_t> bgraBytes = rgbaToPremultipliedBgra(image);
+    std::memcpy(pixelMemory, bgraBytes.data(), bgraBytes.size());
+
+    HGDIOBJ previousBitmap = SelectObject(sourceContext, bitmap);
+    const BLENDFUNCTION blendFunction{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+    const int width = destinationBounds.right - destinationBounds.left;
+    const int height = destinationBounds.bottom - destinationBounds.top;
+    if (!AlphaBlend(deviceContext, destinationBounds.left, destinationBounds.top, width, height,
+                    sourceContext, 0, 0, image.width, image.height, blendFunction))
+    {
+        SelectObject(sourceContext, previousBitmap);
+        DeleteObject(bitmap);
+        DeleteDC(sourceContext);
+        throw std::runtime_error("Failed to alpha blend an overlay image.");
+    }
+
+    SelectObject(sourceContext, previousBitmap);
+    DeleteObject(bitmap);
+    DeleteDC(sourceContext);
+}
+
+void copyScaledBackdropToBgra(const DecodedImage& image, std::uint8_t* destination)
+{
+    if (image.width <= 0 || image.height <= 0 || destination == nullptr)
+    {
+        return;
+    }
+
+    const float sourceWidth = static_cast<float>(image.width);
+    const float sourceHeight = static_cast<float>(image.height);
+    const float scale = std::max(static_cast<float>(kOverlayWidth) / sourceWidth,
+                                 static_cast<float>(kOverlayHeight) / sourceHeight);
+    const float sampleWidth = static_cast<float>(kOverlayWidth) / scale;
+    const float sampleHeight = static_cast<float>(kOverlayHeight) / scale;
+    const float xOffset = (sourceWidth - sampleWidth) * 0.5f;
+    const float yOffset = (sourceHeight - sampleHeight) * 0.5f;
+
+    for (int y = 0; y < kOverlayHeight; ++y)
+    {
+        const float sourceY =
+            yOffset +
+            ((static_cast<float>(y) + 0.5f) / static_cast<float>(kOverlayHeight)) * sampleHeight;
+        const int sampleY = std::clamp(static_cast<int>(sourceY), 0, image.height - 1);
+        for (int x = 0; x < kOverlayWidth; ++x)
+        {
+            const float sourceX =
+                xOffset +
+                ((static_cast<float>(x) + 0.5f) / static_cast<float>(kOverlayWidth)) * sampleWidth;
+            const int sampleX = std::clamp(static_cast<int>(sourceX), 0, image.width - 1);
+
+            const std::size_t sourceIndex =
+                (static_cast<std::size_t>(sampleY) * static_cast<std::size_t>(image.width) +
+                 static_cast<std::size_t>(sampleX)) *
+                4u;
+            const float red = static_cast<float>(image.rgbaBytes[sourceIndex + 0]) / 255.0f;
+            const float green = static_cast<float>(image.rgbaBytes[sourceIndex + 1]) / 255.0f;
+            const float blue = static_cast<float>(image.rgbaBytes[sourceIndex + 2]) / 255.0f;
+            const float luminance = red * 0.299f + green * 0.587f + blue * 0.114f;
+
+            const float gradedRed = ((red * 0.86f + luminance * 0.14f) * 0.74f) + 0.03f;
+            const float gradedGreen = ((green * 0.86f + luminance * 0.14f) * 0.74f) + 0.04f;
+            const float gradedBlue = ((blue * 0.86f + luminance * 0.14f) * 0.74f) + 0.05f;
+
+            const std::size_t destinationIndex =
+                (static_cast<std::size_t>(y) * static_cast<std::size_t>(kOverlayWidth) +
+                 static_cast<std::size_t>(x)) *
+                4u;
+            destination[destinationIndex + 0] =
+                static_cast<std::uint8_t>(std::clamp(gradedBlue, 0.0f, 1.0f) * 255.0f + 0.5f);
+            destination[destinationIndex + 1] =
+                static_cast<std::uint8_t>(std::clamp(gradedGreen, 0.0f, 1.0f) * 255.0f + 0.5f);
+            destination[destinationIndex + 2] =
+                static_cast<std::uint8_t>(std::clamp(gradedRed, 0.0f, 1.0f) * 255.0f + 0.5f);
+            destination[destinationIndex + 3] = 255;
+        }
+    }
+}
+
+int pointSizeToPixels(int pointSize)
+{
+    HDC screenDc = GetDC(nullptr);
+    const int dpi = screenDc != nullptr ? GetDeviceCaps(screenDc, LOGPIXELSY) : 96;
+    if (screenDc != nullptr)
+    {
+        ReleaseDC(nullptr, screenDc);
+    }
+
+    return -MulDiv(pointSize, dpi, 72);
+}
+
+void drawTextCommand(HDC deviceContext, const PaintTextCommand& command, const wchar_t* faceName)
+{
+    FontScope font(CreateFontW(pointSizeToPixels(command.pointSize), 0, 0, 0, command.weight, FALSE,
+                               FALSE, FALSE, DEFAULT_CHARSET, OUT_OUTLINE_PRECIS,
+                               CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY,
+                               VARIABLE_PITCH | FF_DONTCARE, faceName));
+    if (font.handle == nullptr)
+    {
+        throw std::runtime_error("Failed to create a startup flow overlay font.");
+    }
+
+    HGDIOBJ previousFont = SelectObject(deviceContext, font.handle);
+    SetBkMode(deviceContext, TRANSPARENT);
+    SetTextColor(deviceContext, command.color);
+
+    RECT bounds = command.bounds;
+    DrawTextW(deviceContext, command.text.c_str(), -1, &bounds, command.format);
+
+    SelectObject(deviceContext, previousFont);
+}
+
+void fillSolidRect(HDC deviceContext, const RECT& bounds, COLORREF color)
+{
+    HBRUSH brush = CreateSolidBrush(color);
+    FillRect(deviceContext, &bounds, brush);
+    DeleteObject(brush);
+}
+
+void fillRoundedRect(HDC deviceContext, const RECT& bounds, COLORREF color, int radius)
+{
+    HBRUSH brush = CreateSolidBrush(color);
+    HPEN pen = CreatePen(PS_NULL, 0, color);
+    HGDIOBJ previousBrush = SelectObject(deviceContext, brush);
+    HGDIOBJ previousPen = SelectObject(deviceContext, pen);
+    RoundRect(deviceContext, bounds.left, bounds.top, bounds.right, bounds.bottom, radius, radius);
+    SelectObject(deviceContext, previousPen);
+    SelectObject(deviceContext, previousBrush);
+    DeleteObject(pen);
+    DeleteObject(brush);
+}
+
+void frameRoundedRect(HDC deviceContext, const RECT& bounds, COLORREF color, int radius)
+{
+    HBRUSH brush = static_cast<HBRUSH>(GetStockObject(HOLLOW_BRUSH));
+    HPEN pen = CreatePen(PS_SOLID, 1, color);
+    HGDIOBJ previousBrush = SelectObject(deviceContext, brush);
+    HGDIOBJ previousPen = SelectObject(deviceContext, pen);
+    RoundRect(deviceContext, bounds.left, bounds.top, bounds.right, bounds.bottom, radius, radius);
+    SelectObject(deviceContext, previousPen);
+    SelectObject(deviceContext, previousBrush);
+    DeleteObject(pen);
 }
 
 engine::StartupFlowOverlay
@@ -839,6 +894,180 @@ paintWindowsTextureBinaryAlpha(int width, int height,
     DeleteDC(deviceContext);
     return engine::StartupFlowOverlay(uploadTexture(rgbaPixels, width, height), width, height);
 }
+
+DecodedImage decodeOverlayImage(const std::filesystem::path& path)
+{
+    return decodeWithWic(path);
+}
+
+int overlaySaveDC(HDC deviceContext)
+{
+    return SaveDC(deviceContext);
+}
+
+void overlayRestoreDC(HDC deviceContext, int state)
+{
+    RestoreDC(deviceContext, state);
+}
+
+void overlayIntersectClipRect(HDC deviceContext, int left, int top, int right, int bottom)
+{
+    IntersectClipRect(deviceContext, left, top, right, bottom);
+}
+#else
+DecodedImage decodeOverlayImage(const std::filesystem::path& path)
+{
+    int width = 0;
+    int height = 0;
+    int sourceChannels = 0;
+    const std::string pathString = path.string();
+    stbi_uc* pixels = stbi_load(pathString.c_str(), &width, &height, &sourceChannels, 4);
+    if (pixels == nullptr || width <= 0 || height <= 0)
+    {
+        const char* reason = stbi_failure_reason();
+        if (pixels != nullptr)
+        {
+            stbi_image_free(pixels);
+        }
+
+        throw std::runtime_error("Failed to decode overlay image '" + pathString + "': " +
+                                 (reason != nullptr ? reason : "unknown error"));
+    }
+
+    DecodedImage image{};
+    image.width = width;
+    image.height = height;
+    const std::size_t pixelCount =
+        static_cast<std::size_t>(width) * static_cast<std::size_t>(height);
+    image.rgbaBytes.assign(pixels, pixels + pixelCount * 4u);
+    stbi_image_free(pixels);
+    return image;
+}
+
+void drawDecodedImage(HDC deviceContext, const DecodedImage& image, const RECT& destinationBounds)
+{
+    if (deviceContext == nullptr || image.width <= 0 || image.height <= 0)
+    {
+        return;
+    }
+
+    deviceContext->drawImage(image.rgbaBytes.data(), image.width, image.height,
+                             destinationBounds.left, destinationBounds.top,
+                             destinationBounds.right, destinationBounds.bottom);
+}
+
+void drawTextCommand(HDC deviceContext, const PaintTextCommand& command, const wchar_t* faceName)
+{
+    if (deviceContext == nullptr)
+    {
+        return;
+    }
+
+    deviceContext->drawText(command.text, command.bounds.left, command.bounds.top,
+                            command.bounds.right, command.bounds.bottom, command.pointSize,
+                            command.weight, command.format, command.color, faceName);
+}
+
+void fillSolidRect(HDC deviceContext, const RECT& bounds, COLORREF color)
+{
+    if (deviceContext == nullptr)
+    {
+        return;
+    }
+
+    deviceContext->fillRect(bounds.left, bounds.top, bounds.right, bounds.bottom, color);
+}
+
+void fillRoundedRect(HDC deviceContext, const RECT& bounds, COLORREF color, int radius)
+{
+    if (deviceContext == nullptr)
+    {
+        return;
+    }
+
+    deviceContext->fillRoundedRect(bounds.left, bounds.top, bounds.right, bounds.bottom, color,
+                                   radius);
+}
+
+void frameRoundedRect(HDC deviceContext, const RECT& bounds, COLORREF color, int radius)
+{
+    if (deviceContext == nullptr)
+    {
+        return;
+    }
+
+    deviceContext->frameRoundedRect(bounds.left, bounds.top, bounds.right, bounds.bottom, color,
+                                    radius);
+}
+
+PixelSize measureTextCommand(const PaintTextCommand& command, const wchar_t* faceName)
+{
+    PixelSize size{};
+    engine::OverlaySoftwareCanvas::measureText(command.text, command.pointSize, command.weight,
+                                               command.format, faceName, size.width, size.height);
+    return size;
+}
+
+int overlaySaveDC(HDC deviceContext)
+{
+    return deviceContext != nullptr ? deviceContext->saveState() : 0;
+}
+
+void overlayRestoreDC(HDC deviceContext, int state)
+{
+    if (deviceContext != nullptr)
+    {
+        deviceContext->restoreState(state);
+    }
+}
+
+void overlayIntersectClipRect(HDC deviceContext, int left, int top, int right, int bottom)
+{
+    if (deviceContext != nullptr)
+    {
+        deviceContext->intersectClip(left, top, right, bottom);
+    }
+}
+
+engine::StartupFlowOverlay
+paintWindowsOverlay(const std::function<void(HDC, const RECT&)>& paintCallback,
+                    bool opaqueBackground, const std::filesystem::path& backdropPath = {})
+{
+    engine::OverlaySoftwareCanvas canvas(kOverlayWidth, kOverlayHeight);
+    const RECT fullRect{0, 0, kOverlayWidth, kOverlayHeight};
+    if (!backdropPath.empty() && std::filesystem::exists(backdropPath))
+    {
+        const DecodedImage backdrop = decodeOverlayImage(backdropPath);
+        canvas.initializeBackdrop(backdrop.rgbaBytes, backdrop.width, backdrop.height);
+    }
+    paintCallback(&canvas, fullRect);
+    const std::vector<std::uint8_t> rgbaPixels = canvas.toRgba(opaqueBackground, false);
+    return engine::StartupFlowOverlay(uploadTexture(rgbaPixels, kOverlayWidth, kOverlayHeight),
+                                      kOverlayWidth, kOverlayHeight);
+}
+
+engine::StartupFlowOverlay
+paintWindowsTexture(int width, int height,
+                    const std::function<void(HDC, const RECT&)>& paintCallback,
+                    bool opaqueBackground)
+{
+    engine::OverlaySoftwareCanvas canvas(width, height);
+    const RECT fullRect{0, 0, width, height};
+    paintCallback(&canvas, fullRect);
+    const std::vector<std::uint8_t> rgbaPixels = canvas.toRgba(opaqueBackground, false);
+    return engine::StartupFlowOverlay(uploadTexture(rgbaPixels, width, height), width, height);
+}
+
+engine::StartupFlowOverlay
+paintWindowsTextureBinaryAlpha(int width, int height,
+                               const std::function<void(HDC, const RECT&)>& paintCallback)
+{
+    engine::OverlaySoftwareCanvas canvas(width, height);
+    const RECT fullRect{0, 0, width, height};
+    paintCallback(&canvas, fullRect);
+    const std::vector<std::uint8_t> rgbaPixels = canvas.toRgba(false, true);
+    return engine::StartupFlowOverlay(uploadTexture(rgbaPixels, width, height), width, height);
+}
 #endif
 } // namespace
 
@@ -926,7 +1155,6 @@ StartupFlowOverlay StartupFlowOverlay::createSolid(std::uint8_t red, std::uint8_
 
 StartupFlowOverlay StartupFlowOverlay::createDisclaimer()
 {
-#if defined(_WIN32)
     return paintWindowsOverlay(
         [](HDC deviceContext, const RECT& fullRect)
         {
@@ -941,15 +1169,11 @@ StartupFlowOverlay StartupFlowOverlay::createDisclaimer()
                 L"Segoe UI");
         },
         false);
-#else
-    throw std::runtime_error("Startup disclaimer overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay StartupFlowOverlay::createLoadingProgress(const std::string& loadingLabel,
                                                              int percent, const std::string& phase)
 {
-#if defined(_WIN32)
     const std::wstring title = std::wstring{loadingLabel.begin(), loadingLabel.end()};
     const std::wstring phaseText = std::wstring{phase.begin(), phase.end()};
     const std::wstring percentText = std::to_wstring(std::clamp(percent, 0, 100)) + L"%";
@@ -985,19 +1209,12 @@ StartupFlowOverlay StartupFlowOverlay::createLoadingProgress(const std::string& 
             }
         },
         false);
-#else
-    (void)loadingLabel;
-    (void)percent;
-    (void)phase;
-    throw std::runtime_error("Startup loading overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay
 StartupFlowOverlay::createBootSequence(const std::vector<BootSequenceTextEntry>& lines,
                                        bool showCursor, const BootSequenceTextEntry& statusText)
 {
-#if defined(_WIN32)
     constexpr int kTerminalPaddingLeft = 88;
     constexpr int kTerminalPaddingRight = 88;
     constexpr int kTerminalPaddingTop = 104;
@@ -1084,18 +1301,11 @@ StartupFlowOverlay::createBootSequence(const std::vector<BootSequenceTextEntry>&
             }
         },
         false);
-#else
-    (void)lines;
-    (void)showCursor;
-    (void)statusText;
-    throw std::runtime_error("Startup boot overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay StartupFlowOverlay::createMenu(const AssetManager& assetManager,
                                                   MainMenuSelection selection)
 {
-#if defined(_WIN32)
     return paintWindowsOverlay(
         [selection](HDC deviceContext, const RECT& fullRect)
         {
@@ -1163,14 +1373,10 @@ StartupFlowOverlay StartupFlowOverlay::createMenu(const AssetManager& assetManag
                 L"Segoe UI");
         },
         true, resolveMenuBackdropPath(assetManager));
-#else
-    throw std::runtime_error("Startup menu overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay StartupFlowOverlay::createPauseMenu(PauseMenuSelection selection)
 {
-#if defined(_WIN32)
     return paintWindowsOverlay(
         [selection](HDC deviceContext, const RECT& fullRect)
         {
@@ -1221,14 +1427,10 @@ StartupFlowOverlay StartupFlowOverlay::createPauseMenu(PauseMenuSelection select
                             L"Segoe UI");
         },
         false);
-#else
-    throw std::runtime_error("Pause overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay StartupFlowOverlay::createInteractionPromptTexture(const std::string& promptText)
 {
-#if defined(_WIN32)
     const std::wstring prompt = std::wstring{promptText.begin(), promptText.end()};
     const PaintTextCommand textCommand{prompt,
                                        RECT{},
@@ -1257,16 +1459,11 @@ StartupFlowOverlay StartupFlowOverlay::createInteractionPromptTexture(const std:
                             L"Segoe UI");
         },
         false);
-#else
-    (void)promptText;
-    throw std::runtime_error("Interaction prompt overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay StartupFlowOverlay::createSettingsMenu(const AssetManager& assetManager,
                                                           const SettingsOverlayViewModel& viewModel)
 {
-#if defined(_WIN32)
     return paintWindowsOverlay(
         [viewModel](HDC deviceContext, const RECT& fullRect)
         {
@@ -1321,9 +1518,9 @@ StartupFlowOverlay StartupFlowOverlay::createSettingsMenu(const AssetManager& as
                             L"Segoe UI");
 
             const COLORREF cardColor = viewModel.pauseContext ? RGB(58, 64, 70) : RGB(42, 48, 56);
-            const int savedViewportState = SaveDC(deviceContext);
+            const int savedViewportState = overlaySaveDC(deviceContext);
             const RECT viewportRect = toWinRect(page.chrome.contentViewportBounds);
-            IntersectClipRect(deviceContext, viewportRect.left, viewportRect.top,
+            overlayIntersectClipRect(deviceContext, viewportRect.left, viewportRect.top,
                               viewportRect.right, viewportRect.bottom);
             for (const SettingsPanelItemViewModel& item : page.items)
             {
@@ -1351,7 +1548,7 @@ StartupFlowOverlay StartupFlowOverlay::createSettingsMenu(const AssetManager& as
                     break;
                 }
             }
-            RestoreDC(deviceContext, savedViewportState);
+            overlayRestoreDC(deviceContext, savedViewportState);
 
             fillRoundedRect(deviceContext, toWinRect(page.chrome.scrollTrackBounds),
                             RGB(52, 58, 64), 12);
@@ -1385,15 +1582,11 @@ StartupFlowOverlay StartupFlowOverlay::createSettingsMenu(const AssetManager& as
         },
         !viewModel.pauseContext,
         viewModel.pauseContext ? std::filesystem::path{} : resolveMenuBackdropPath(assetManager));
-#else
-    throw std::runtime_error("Settings overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay StartupFlowOverlay::createSettingsBase(const AssetManager& assetManager,
                                                           const SettingsOverlayViewModel& viewModel)
 {
-#if defined(_WIN32)
     return paintWindowsOverlay(
         [viewModel](HDC deviceContext, const RECT& fullRect)
         {
@@ -1443,17 +1636,11 @@ StartupFlowOverlay StartupFlowOverlay::createSettingsBase(const AssetManager& as
         },
         !viewModel.pauseContext,
         viewModel.pauseContext ? std::filesystem::path{} : resolveMenuBackdropPath(assetManager));
-#else
-    (void)assetManager;
-    (void)viewModel;
-    throw std::runtime_error("Settings overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay
 StartupFlowOverlay::createSettingsContent(const SettingsOverlayViewModel& viewModel)
 {
-#if defined(_WIN32)
     const SettingsPageModel page = buildSettingsPageModel(viewModel);
     const int textureWidth =
         static_cast<int>(page.chrome.contentBounds.right - page.chrome.contentBounds.left + 0.5f);
@@ -1478,11 +1665,11 @@ StartupFlowOverlay::createSettingsContent(const SettingsOverlayViewModel& viewMo
                     32, FW_SEMIBOLD, RGB(242, 240, 232), DT_LEFT | DT_VCENTER | DT_SINGLELINE},
                 L"Segoe UI");
 
-            const int savedViewportState = SaveDC(deviceContext);
+            const int savedViewportState = overlaySaveDC(deviceContext);
             const engine::overlayui::Rect localizedViewportBounds =
                 offsetRect(page.chrome.contentViewportBounds, offsetX, offsetY);
             const RECT viewportRect = toWinRect(localizedViewportBounds);
-            IntersectClipRect(deviceContext, viewportRect.left, viewportRect.top,
+            overlayIntersectClipRect(deviceContext, viewportRect.left, viewportRect.top,
                               viewportRect.right, viewportRect.bottom);
             for (const SettingsPanelItemViewModel& item : page.items)
             {
@@ -1512,7 +1699,7 @@ StartupFlowOverlay::createSettingsContent(const SettingsOverlayViewModel& viewMo
                     break;
                 }
             }
-            RestoreDC(deviceContext, savedViewportState);
+            overlayRestoreDC(deviceContext, savedViewportState);
 
             fillRoundedRect(deviceContext,
                             toWinRect(offsetRect(page.chrome.scrollTrackBounds, offsetX, offsetY)),
@@ -1550,17 +1737,12 @@ StartupFlowOverlay::createSettingsContent(const SettingsOverlayViewModel& viewMo
                                  DT_CENTER | DT_VCENTER | DT_SINGLELINE},
                 L"Segoe UI");
         });
-#else
-    (void)viewModel;
-    throw std::runtime_error("Settings overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay
 StartupFlowOverlay::createVisualNovelScene(const AssetManager& assetManager,
                                            const VisualNovelOverlayModel& viewModel)
 {
-#if defined(_WIN32)
     return paintWindowsTexture(
         kOverlayWidth, kOverlayHeight,
         [&assetManager, &viewModel](HDC deviceContext, const RECT& fullRect)
@@ -1571,7 +1753,7 @@ StartupFlowOverlay::createVisualNovelScene(const AssetManager& assetManager,
             {
                 const std::filesystem::path backgroundPath =
                     assetManager.resolveAssetPath(viewModel.backgroundAssetPath);
-                const DecodedImage backgroundImage = decodeWithWic(backgroundPath);
+                const DecodedImage backgroundImage = decodeOverlayImage(backgroundPath);
                 drawDecodedImage(
                     deviceContext, backgroundImage,
                     coverBounds(fullRect, backgroundImage.width, backgroundImage.height));
@@ -1586,7 +1768,7 @@ StartupFlowOverlay::createVisualNovelScene(const AssetManager& assetManager,
 
                 const std::filesystem::path portraitPath =
                     assetManager.resolveAssetPath(portrait.assetPath);
-                const DecodedImage portraitImage = decodeWithWic(portraitPath);
+                const DecodedImage portraitImage = decodeOverlayImage(portraitPath);
                 const float portraitScale = std::max(portrait.nativeScale, 0.0f);
                 const float portraitWidth = static_cast<float>(portraitImage.width) * portraitScale;
                 const float portraitHeight =
@@ -1609,17 +1791,11 @@ StartupFlowOverlay::createVisualNovelScene(const AssetManager& assetManager,
             }
         },
         true);
-#else
-    (void)assetManager;
-    (void)viewModel;
-    throw std::runtime_error("Visual novel overlay generation is only available on Windows.");
-#endif
 }
 
 StartupFlowOverlay
 StartupFlowOverlay::createVisualNovelDialogueLayer(const VisualNovelOverlayModel& viewModel)
 {
-#if defined(_WIN32)
     return paintWindowsOverlay(
         [&viewModel](HDC deviceContext, const RECT& fullRect)
         {
@@ -1627,9 +1803,5 @@ StartupFlowOverlay::createVisualNovelDialogueLayer(const VisualNovelOverlayModel
             paintVisualNovelDialogueText(deviceContext, viewModel);
         },
         false);
-#else
-    (void)viewModel;
-    throw std::runtime_error("Visual novel overlay generation is only available on Windows.");
-#endif
 }
 } // namespace engine
