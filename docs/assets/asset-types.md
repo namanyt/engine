@@ -208,7 +208,7 @@ if (music) {
 
 ### Overview
 
-Model assets manage 3D model files. Wavefront OBJ files are fully parsed into renderable `Geometry` objects (vertices, normals, UVs, triangulated faces). Other formats (e.g. glTF) are loaded as raw binary data until a dedicated parser is added.
+Model assets manage 3D model files. Wavefront OBJ files can be parsed directly from a `ModelAsset` into a renderable `Geometry`. glTF/GLB files are parsed through `GltfImporter` (CPU-side, no GL context needed), which supports node transforms, per-part materials, base-color textures, named nodes, and `KHR_lights_punctual`.
 
 ```cpp
 class ModelAsset : public Asset {
@@ -223,6 +223,12 @@ public:
     // OBJ parsing
     std::optional<Geometry> parseObj() const;  // Parse OBJ into Geometry
 };
+
+// glTF/GLB import
+engine::GltfImportResult result = engine::GltfImporter::loadGlb(path);
+if (result.ok) {
+    // result.geometry, result.parts, result.lights, result.nodes
+}
 ```
 
 ### Usage Example
@@ -272,18 +278,17 @@ The Wavefront OBJ parser supports:
 
 ### Model Format Support
 
-| Format | Supported     | Features                                     |
-| ------ | ------------- | -------------------------------------------- |
-| OBJ    | Yes           | Full parsing (vertices, normals, UVs, faces) |
-| glTF   | Binary only   | Raw file loading (no parsing)                |
-| FBX    | Not supported | Planned for future                           |
+| Format | Supported     | Features                                                                 |
+| ------ | ------------- | ------------------------------------------------------------------------ |
+| OBJ    | Yes           | Full parsing (vertices, normals, UVs, faces)                             |
+| glTF/GLB | Yes         | Geometry, node transforms, parts, lights, base-color textures (tinygltf) |
+| FBX    | Not supported | Planned for future                                                       |
 
 **Current Limitations:**
 
 - No animation support (skins, morph targets, keyframes)
-- No material extraction (MTL files not parsed)
-- glTF loading is binary-only; no scene graph parsing
-- No multi-mesh separation (all geometry merged into one `Geometry`)
+- No MTL parsing for OBJ
+- glTF material extension coverage is limited to base color / metallic-roughness factors and the first base-color texture; no animation or morph targets
 
 ## Custom Asset Types
 

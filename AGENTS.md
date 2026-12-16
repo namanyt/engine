@@ -2,12 +2,13 @@
 
 ## Purpose
 
-- This repository is a Windows-first C++ OpenGL engine starter.
+- This repository is a C++ OpenGL engine starter supporting Windows (MSVC/MinGW) and Linux (X11/XWayland).
 - The project name for this repository is `Engine`.
 - Do not refer to this project as `CASCADE`, `Project BONK`, or `BONK` in code, docs, tests, or generated content.
 - Treat it as a long-lived foundation, not a tutorial throwaway.
 - Optimize for maintainability, readable architecture, and low-risk iteration.
 - Preserve the split between app lifecycle, rendering, and shader management.
+- Keep the `_WIN32` code paths (WIC decoding, GDI startup overlays, MSVC/MinGW presets) working when adding non-Windows fallbacks.
 
 ## Rule Files
 
@@ -22,15 +23,20 @@
 - `src/Application.*` owns GLFW startup, the window, input, buffer swaps, and event polling.
 - `src/core/Renderer.*` owns frame setup, projection/view state, and draw submission.
 - `src/core/Shader.*` owns file loading, shader compilation, link validation, and uniforms.
-- `src/geometry/` owns CPU-side geometry data, procedural 2D generators, and geometry operations.
+- `src/geometry/` owns CPU-side geometry data, procedural 2D generators, geometry operations, and model importers (`ObjParser`, `GltfImporter`).
 - `src/graphics/` contains thin OpenGL wrappers and the `Mesh` class.
 - `src/primitives/` contains reusable geometry sources such as `Triangle`, `Quad`, `Plane`, `Cube`, `Pyramid`, `Sphere`, `Cylinder`, `Cone`, `Capsule`, and `Torus`.
 - `src/math/Types.*` contains foundational vector, color, and matrix helpers.
 - `src/math/Transform.*` contains transform composition helpers.
 - `assets/shaders/` contains runtime GLSL assets and must stay file-based.
-- `tests/` contains lightweight smoke tests registered through CTest.
+- `assets/` files are tracked by Git LFS (run `git lfs pull` after cloning).
+- `tests/` contains smoke, math, OBJ, and glTF importer tests registered through CTest.
+- `examples/atmospheric_demo/` contains the demo app; non-Windows startup/menu/VN overlays are
+  painted by `OverlaySoftwareCanvas.*` (Windows keeps the GDI/WIC implementation in `StartupFlowOverlay.cpp`).
 - `external/glfw/` is vendored GLFW source.
 - `external/glad/` contains generated GLAD loader files.
+- `external/imgui/` is a git submodule (pinned to v1.91.9b); init with `git submodule update --init --recursive`.
+- `external/tinygltf/` vendors tinygltf plus `json.hpp` and stb image headers; `external/stb/` vendors `stb_truetype.h`.
 - `.vscode/` contains shared VS Code workspace configuration.
 
 ## Preferred Workflow
@@ -60,9 +66,11 @@
 
 ## Run Commands
 
-- Ninja runtime path: `out/build/debug-ninja/bin/EngineStarter.exe`
-- Visual Studio runtime path: `out/build/vs2022-x64/bin/Debug/EngineStarter.exe`
+- Ninja runtime path (Windows): `out/build/debug-ninja/bin/atmospheric_demo.exe`
+- Ninja runtime path (Linux): `out/build/debug-ninja/bin/atmospheric_demo`
+- Visual Studio runtime path: `out/build/vs2022-x64/bin/Debug/atmospheric_demo.exe`
 - Shader files are copied post-build; if the window opens but nothing draws, verify `assets/shaders/` exists next to the executable.
+- On Linux, GLFW's Wayland backend is disabled at build time; the X11 backend runs under XWayland.
 
 ## Test Commands
 
@@ -174,7 +182,8 @@
 - Do not edit vendored GLFW sources unless the user explicitly asks.
 - Do not hand-edit generated GLAD files unless regeneration is impossible.
 - If GLAD needs changes, regenerate it and document the inputs used.
-- Keep `external/README.md` synchronized with actual dependency layout.
+- Do not edit vendored tinygltf/stb headers except to update them deliberately; keep `external/README.md` synchronized with actual dependency layout.
+- `external/imgui` is a git submodule; do not vendor it as plain files.
 
 ## Documentation Expectations
 

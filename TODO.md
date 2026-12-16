@@ -8,20 +8,27 @@
 - [x] Update README for engine library documentation
 - [x] Remove redundant engine_source_layout_exists test
 - [x] Create comprehensive library documentation
+- [x] Add Dear ImGui as a pinned git submodule and restore Git LFS assets
+- [x] Linux support: X11 GLFW build, stb_image texture decoding, software overlay painter for
+      menu/settings/loading/VN screens (Windows WIC/GDI paths preserved)
+- [x] Pull engine updates from color-fps: glTF/GLB importer (tinygltf, parts, lights,
+      base-color textures), textured world materials, shader sun-intensity fix,
+      `Shader::setVec4`, jump-landing grounding fix, marker-ball eye-height defaults
+- [x] Add GltfImporterTests (Duck.glb + synthetic transform/light GLB)
 
 ## Known Limitations
 
-### glTF Model Parsing Not Implemented
-
-- **Current state**: .gltf files are loaded as raw binary data only
-- **Missing**: No glTF scene graph, material, or animation parsing
-- **Impact**: glTF models cannot be rendered directly; must use OBJ format instead
-- **Planned**: Implement glTF parser after OBJ is stable
-
 ### Debug Build Requires ImGui
 
-- Debug builds need ImGui dependency installed
-- Release builds work without it
+- Debug builds need the `external/imgui` submodule (`git submodule update --init --recursive`)
+- Release builds work without it (debug UI is compiled out)
+
+### glTF Import Limitations
+
+- Supports `.gltf`/`.glb` geometry, node transforms, KHR_lights_punctual, parts, and first
+  base-color texture
+- No skeletal animation, morph targets, or full material graph/extension coverage yet
+- Windows GLFW is built X11-only; Linux runs through X11/XWayland
 
 ## Next Steps
 
@@ -29,11 +36,12 @@
 
 - [x] Add unit tests for math utilities (vector/matrix operations)
 - [ ] Add unit tests for ECS system behavior
-- [ ] Add unit tests for asset manager functionality
+- [x] Add unit tests for asset manager functionality (smoke round-trip)
+- [ ] Add movement/controller regression tests (port from color-fps)
 
 ### Priority: Low
 
-- [ ] Implement glTF model parsing
+- [x] Implement glTF/GLB model parsing
 - [x] Add Doxygen-style comments to public headers
 - [ ] Consider adding more example applications
 
@@ -41,10 +49,13 @@
 
 ### Build Status
 
-- ✅ Release build working (Ninja + MinGW)
-- ❌ Debug build requires ImGui dependency
-- ✅ All 56 tests passing (6 smoke + 34 math + 16 obj)
+- ✅ Release build working on Linux (Ninja + GCC)
+- ✅ Debug build working on Linux with the ImGui submodule
+- ✅ All 59 tests passing (6 smoke + 34 math + 16 obj + 3 gltf)
 - ✅ Wavefront OBJ parsing with fan triangulation, normals, UVs, negative indices
+- ✅ glTF/GLB importer with parts, lights, transforms, and base-color texture decoding
+- ✅ atmospheric_demo runs on Linux (Mesa Intel OpenGL, menu overlay/audio startup verified)
+- Windows presets and `_WIN32` code paths preserved; not re-tested on Windows here
 
 ### Project Structure
 

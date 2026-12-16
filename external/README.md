@@ -19,7 +19,7 @@ external/
       glad.c
   miniaudio/
     miniaudio.h
-  imgui/
+  imgui/                 # git submodule (pinned to v1.91.9b)
     imgui.h
     imgui.cpp
     imgui_draw.cpp
@@ -30,6 +30,15 @@ external/
       imgui_impl_glfw.h
       imgui_impl_opengl3.cpp
       imgui_impl_opengl3.h
+  tinygltf/
+    tiny_gltf.h
+    tiny_gltf.cc
+    json.hpp
+    stb_image.h
+    stb_image_write.h
+    LICENSE
+  stb/
+    stb_truetype.h
 ```
 
 ## GLFW setup
@@ -59,6 +68,7 @@ external/
 - Lets CMake treat GLFW as a normal subproject
 - Keeps GLAD explicit and easy to regenerate when upgrading OpenGL targets
 - Keeps miniaudio pinned as a simple vendored single-header dependency for engine audio playback
+- Keeps tinygltf/stb vendored so glTF import and Linux texture/overlay decoding need no system packages
 
 ## miniaudio setup
 
@@ -68,6 +78,28 @@ external/
 
 ## Dear ImGui setup
 
-1. Clone or download https://github.com/ocornut/imgui into `external/imgui`.
-2. Keep the `backends/` folder intact.
-3. The engine only links ImGui in debug-style builds for the runtime debug menu.
+1. `external/imgui` is tracked as a git submodule pinned to `v1.91.9b`.
+2. After cloning the repository run `git submodule update --init --recursive`.
+3. Keep the `backends/` folder intact.
+4. The engine only links ImGui in debug-style builds for the runtime debug menu.
+
+## tinygltf setup
+
+1. The vendored copy in `external/tinygltf` contains tinygltf plus its bundled `json.hpp` and
+   `stb_image`/`stb_image_write` headers under the MIT license.
+2. CMake builds it as the `tinygltf` static library; `src/geometry/GltfImporter.*` is the
+   engine-side importer for `.gltf`/`.glb` files.
+3. `stb_image.h` from this folder is also used by `TextureAsset` on non-Windows builds for
+   PNG/JPEG/BMP/TGA decoding (HDR has its own loader).
+
+## stb setup
+
+1. `external/stb/stb_truetype.h` is the public-domain single-header TrueType rasterizer used
+   by the Linux software overlay painter (`examples/atmospheric_demo/src/OverlaySoftwareCanvas.*`).
+2. Source: https://github.com/nothings/stb. It is compiled with `STBTT_STATIC` only on
+   non-Windows targets; Windows continues to use GDI text rendering.
+
+## Assets (Git LFS)
+
+Files under `assets/` are tracked by Git LFS. Install `git-lfs` and run `git lfs pull` after
+cloning, otherwise shader/texture/audio files remain pointer stubs.

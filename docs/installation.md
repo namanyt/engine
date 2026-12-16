@@ -63,15 +63,12 @@ choco install mingw cmake ninja
 
 #### Ubuntu/Debian
 ```bash
-sudo apt-get install build-essential cmake ninja-build \
-    libglfw3-dev libgl1-mesa-dev libglu1-mesa-dev \
-    libopenal-dev libsndfile-dev
+sudo apt-get install build-essential cmake ninja-build git git-lfs \
+    libgl1-mesa-dev libx11-dev libxrandr-dev libxcursor-dev libxinerama-dev libxi-dev
 ```
 
-#### macOS
-```bash
-brew install cmake ninja glfw3 glew openal-soft
-```
+GLFW, GLAD, miniaudio, and tinygltf are vendored; Dear ImGui is a git submodule
+(`git submodule update --init --recursive`). Assets require `git lfs pull`.
 
 ### Build Configuration
 
@@ -94,13 +91,13 @@ cmake --build build --parallel $(nproc)
 
 | Option | Default | Description |
 |--------|---------|-------------|
-| `CMAKE_BUILD_TYPE` | Debug | Build configuration (Debug/Release) |
-| `ENGINE_BUILD_EXAMPLES` | ON | Build example applications |
-| `ENGINE_BUILD_TESTS` | ON | Build unit tests |
-| `ENGINE_BUILD_DOCS` | OFF | Build documentation |
-| `ENGINE_USE_IMGUI` | ON | Enable ImGui integration |
+| `CMAKE_BUILD_TYPE` | Debug (preset) | Build configuration (Debug/Release) |
+| `BUILD_EXAMPLES` | ON | Build example applications |
+| `BUILD_ATMOSPHERIC_DEMO` | ON | Build the atmospheric demo app |
+| `BUILD_TESTING` | ON | Build and register unit tests |
 
-**Note:** 3D model parsing (.obj, .gltf) is not yet implemented. Models are loaded as raw binary data only.
+**Note:** Wavefront OBJ models are parsed by `ObjParser`; glTF/GLB models are parsed by
+`GltfImporter` (via vendored tinygltf). Skins, morph targets, and animation are not yet supported.
 
 ## Integration with Your Project
 

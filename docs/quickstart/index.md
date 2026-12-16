@@ -99,8 +99,11 @@ int main() {
 
 ## Current Limitations
 
-- **3D Model Parsing**: .obj and .gltf files are loaded as raw binary data only. Full parsing (vertices, faces, normals) is not yet implemented.
-- **Debug Build**: Requires ImGui dependency to be installed.
+- **3D Model Parsing**: Wavefront `.obj` is parsed by `ObjParser`; `.gltf`/`.glb` files are parsed
+  by `GltfImporter` (geometry, node transforms, parts, punctual lights, and base-color
+  textures). Skeletal animation and morph targets are not supported yet.
+- **Debug Build**: Requires the `external/imgui` git submodule
+  (`git submodule update --init --recursive`).
 
 ## Next Steps
 
