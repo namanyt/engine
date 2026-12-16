@@ -96,6 +96,12 @@ endif()
 add_library(glad STATIC "${GLAD_SOURCE_FILE}")
 target_include_directories(glad PUBLIC "${GLAD_INCLUDE_DIR}")
 
+add_library(tinygltf STATIC "${CMAKE_SOURCE_DIR}/external/tinygltf/tiny_gltf.cc")
+target_include_directories(tinygltf PUBLIC "${CMAKE_SOURCE_DIR}/external/tinygltf")
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    target_compile_options(tinygltf PRIVATE -w)
+endif()
+
 if(NOT CMAKE_BUILD_TYPE STREQUAL "Release" AND EXISTS "${IMGUI_SOURCE_DIR}/imgui.h")
     add_library(imgui STATIC
         ${IMGUI_SOURCE_DIR}/imgui.cpp
@@ -144,6 +150,7 @@ set(ENGINE_SOURCES
     src/core/ShadowMapPass.cpp
     src/geometry/Geometry.cpp
     src/geometry/Generators.cpp
+    src/geometry/GltfImporter.cpp
     src/geometry/ObjParser.cpp
     src/geometry/Operations.cpp
     src/graphics/VertexBuffer.cpp
@@ -206,6 +213,7 @@ set(ENGINE_HEADERS
     src/core/ShadowMapPass.h
     src/geometry/Geometry.h
     src/geometry/Generators.h
+    src/geometry/GltfImporter.h
     src/geometry/ObjParser.h
     src/geometry/Operations.h
     src/graphics/VertexBuffer.h
@@ -289,6 +297,8 @@ target_link_libraries(engine
         glad
         glfw
         OpenGL::GL
+    PRIVATE
+        tinygltf
 )
 
 if(WIN32)
@@ -675,5 +685,48 @@ if(BUILD_TESTING)
             LABELS "obj"
     )
 
-    source_group(TREE "${CMAKE_SOURCE_DIR}" FILES tests/SmokeTests.cpp tests/MathTests.cpp tests/ObjParserTests.cpp)
+    # ========================================================================
+    # GLTF Importer Tests - .glb -> Geometry import tests
+    # ========================================================================
+
+    add_executable(GltfImporterTests
+        tests/GltfImporterTests.cpp
+        src/math/Types.cpp
+        src/geometry/Geometry.cpp
+        src/geometry/GltfImporter.cpp
+    )
+
+    set_target_properties(GltfImporterTests PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
+    )
+
+    engine_stage_runtime_dependencies(GltfImporterTests)
+
+    target_include_directories(GltfImporterTests
+        PRIVATE
+            "${CMAKE_SOURCE_DIR}/src"
+    )
+
+    target_compile_definitions(GltfImporterTests
+        PRIVATE
+            ENGINE_SOURCE_DIR="${ENGINE_SOURCE_DIR_NORMALIZED}"
+    )
+
+    target_link_libraries(GltfImporterTests PRIVATE tinygltf)
+
+    engine_apply_target_defaults(GltfImporterTests)
+
+    add_test(NAME gltf_duck_loads COMMAND GltfImporterTests gltf_duck_loads)
+    add_test(NAME gltf_node_transform_and_light_import COMMAND GltfImporterTests gltf_node_transform_and_light_import)
+    add_test(NAME gltf_missing_file_reports_error COMMAND GltfImporterTests gltf_missing_file_reports_error)
+
+    set_tests_properties(
+        gltf_duck_loads
+        gltf_node_transform_and_light_import
+        gltf_missing_file_reports_error
+        PROPERTIES
+            LABELS "gltf"
+    )
+
+    source_group(TREE "${CMAKE_SOURCE_DIR}" FILES tests/SmokeTests.cpp tests/MathTests.cpp tests/ObjParserTests.cpp tests/GltfImporterTests.cpp)
 endif()
