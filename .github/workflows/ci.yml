@@ -29,7 +29,7 @@ jobs:
             build_preset: build-release-ninja
             test_preset: test-release-ninja
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
           lfs: true
@@ -58,7 +58,7 @@ jobs:
 
   windows:
     name: Windows MSVC (${{ matrix.name }})
-    runs-on: windows-latest
+    runs-on: windows-2022
     strategy:
       fail-fast: false
       matrix:
@@ -73,7 +73,7 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           submodules: recursive
           lfs: true
