@@ -117,7 +117,19 @@ containing `assets/` or rely on the copied assets beside the binary.
 ```bash
 ctest --preset test-release-ninja --output-on-failure
 ctest --preset test-debug-ninja --output-on-failure
+
+# Windows Visual Studio presets (after cmake --build --preset build-vs2022-...)
+ctest --preset test-vs2022-debug --output-on-failure
+ctest --preset test-vs2022-release --output-on-failure
 ```
+
+### Continuous Integration
+
+GitHub Actions runs `.github/workflows/ci.yml` for pull requests and workflow dispatches:
+- **Linux (Ubuntu)**: Debug and Release Ninja builds and CTest suites with X11/OpenGL packages.
+- **Windows (MSVC)**: Debug and Release Visual Studio 2022 builds and CTest suites.
+
+CI checks out the ImGui submodule recursively and pulls Git LFS assets before building.
 
 ## Usage
 

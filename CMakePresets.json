@@ -121,6 +121,17 @@
             "execution": {
                 "noTestsAction": "error"
             }
+        },
+        {
+            "name": "test-vs2022-release",
+            "configurePreset": "vs2022-x64",
+            "configuration": "Release",
+            "output": {
+                "outputOnFailure": true
+            },
+            "execution": {
+                "noTestsAction": "error"
+            }
         }
     ]
 }

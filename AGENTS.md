@@ -77,6 +77,7 @@
 - Run all Debug Ninja tests: `ctest --preset test-debug-ninja --output-on-failure`
 - Run all Release Ninja tests: `ctest --preset test-release-ninja --output-on-failure`
 - Run all VS Debug tests: `ctest --preset test-vs2022-debug --output-on-failure`
+- Run all VS Release tests: `ctest --preset test-vs2022-release --output-on-failure`
 - Run a single test by exact or regex name: `ctest --preset test-debug-ninja -R shader_assets_exist --output-on-failure`
 - List available tests from a build tree: `ctest --test-dir out/build/debug-ninja -N`
 - Current tests are smoke tests for repo layout and required assets.
