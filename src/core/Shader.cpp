@@ -124,6 +124,15 @@ void Shader::setVec3(const std::string& name, float x, float y, float z) const
     }
 }
 
+void Shader::setVec4(const std::string& name, float x, float y, float z, float w) const
+{
+    const int location = uniformLocation(name);
+    if (location != -1)
+    {
+        glUniform4f(location, x, y, z, w);
+    }
+}
+
 void Shader::setMat4(const std::string& name, const Mat4& value) const
 {
     const int location = uniformLocation(name);

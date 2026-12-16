@@ -69,6 +69,14 @@ class Shader final
     /// @param z Z component.
     void setVec3(const std::string& name, float x, float y, float z) const;
 
+    /// @brief Sets a vec4 uniform by name.
+    /// @param name Uniform variable name in the GLSL source.
+    /// @param x X component.
+    /// @param y Y component.
+    /// @param z Z component.
+    /// @param w W component.
+    void setVec4(const std::string& name, float x, float y, float z, float w) const;
+
     /// @brief Sets a mat4 uniform by name.
     /// @param name Uniform variable name in the GLSL source.
     /// @param value 4x4 matrix to upload (column-major).
