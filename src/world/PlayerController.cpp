@@ -17,6 +17,16 @@ constexpr int kMaxFixedStepsPerFrame = 8;
 constexpr float kGroundRetainDistance = 0.08f;
 constexpr float kGroundRetainVerticalSpeed = 2.5f;
 constexpr float kSupportPersistenceSeconds = 0.08f;
+// Grounding through the support-probe band requires a SLOW approach along
+// the support normal. Without the cap, a jump landing enters the 18 cm
+// probe band at ~6 m/s, is judged "grounded" (the <= 1.0 m/s check above
+// only rejects upward separation), and the fall velocity is zeroed - the
+// player then hovers ~15 cm above the floor forever, because nothing pulls
+// a grounded player down (reproduced 2026-09-28: every jump settled in the
+// band; jump+crouch spamming made it visible against grounded players).
+// 2.0 m/s ~ a fall from 10.4 cm: small ledges still bridge smoothly, real
+// falls stay airborne until the sweep makes true contact.
+constexpr float kMaxGroundedApproachSpeed = 2.0f;
 constexpr float kMaxEffectiveBobStrength = 0.85f;
 constexpr float kMaxLandingDip = 0.028f;
 constexpr float kBreathingAmplitude = 0.0022f;
@@ -672,7 +682,8 @@ void PlayerController::stepSimulation(Scene& scene, const ProceduralWorldSetting
                                                     : dot(velocity.value, grounding.supportNormal);
     const bool directTouchingGround = initialSupport.walkable &&
                                       initialSupport.distance <= controller.supportProbeDistance &&
-                                      initialSupportSeparationSpeed <= 1.0f;
+                                      initialSupportSeparationSpeed <= 1.0f &&
+                                      initialSupportSeparationSpeed >= -kMaxGroundedApproachSpeed;
     if (directTouchingGround)
     {
         grounding.supportPersistenceRemaining = kSupportPersistenceSeconds;
@@ -775,6 +786,7 @@ void PlayerController::stepSimulation(Scene& scene, const ProceduralWorldSetting
                                              ? dot(velocity.value, support.normal)
                                              : dot(velocity.value, grounding.supportNormal);
     const bool directGrounded = support.walkable && supportSeparationSpeed <= 1.0f &&
+                                supportSeparationSpeed >= -kMaxGroundedApproachSpeed &&
                                 support.distance <= controller.supportProbeDistance;
     if (directGrounded)
     {
