@@ -10,7 +10,7 @@
 #include "world/Player.h"
 #include "world/PlayerController.h"
 
-#include "ExplorationInput.h"
+#include "runtime/ExplorationInput.h"
 #include "InteractionPromptRenderable.h"
 #include "SettingsOverlay.h"
 #include "StartupFlowOverlay.h"

@@ -394,7 +394,6 @@ if(BUILD_EXAMPLES AND BUILD_ATMOSPHERIC_DEMO)
         examples/atmospheric_demo/src/SceneRuntime.h
         examples/atmospheric_demo/src/SceneAssetScope.cpp
         examples/atmospheric_demo/src/SceneAssetScope.h
-        examples/atmospheric_demo/src/ExplorationInput.h
         examples/atmospheric_demo/src/LoadingScene.metasset.cpp
         examples/atmospheric_demo/src/LoadingScene.metasset.h
         examples/atmospheric_demo/src/Metasset.cpp
