@@ -894,9 +894,6 @@ void DebugUi::draw(AtmosphericWorldSettings& worldSettings,
                        0.99f, "%.3f");
     ImGui::SliderFloat("Velocity Reject", &renderSettings.rayEvaluation.temporalVelocityThreshold,
                        1.0f, 32.0f, "%.2f px");
-    ImGui::SliderFloat("Bilateral Depth", &renderSettings.rayEvaluation.bilateralDepthFactor, 1.0f,
-                       64.0f, "%.2f");
-
     ImGui::Separator();
     ImGui::TextUnformatted("Display Response");
     ImGui::SliderFloat("Exposure", &renderSettings.postProcess.exposure, 0.1f, 5.0f, "%.3f");
