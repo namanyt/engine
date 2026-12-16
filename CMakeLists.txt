@@ -411,6 +411,10 @@ if(BUILD_EXAMPLES AND BUILD_ATMOSPHERIC_DEMO)
             engine
     )
 
+    if(TARGET imgui)
+        target_link_libraries(atmospheric_demo PRIVATE imgui)
+    endif()
+
     engine_apply_target_defaults(atmospheric_demo)
 
     set_target_properties(atmospheric_demo PROPERTIES
