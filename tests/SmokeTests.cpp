@@ -123,7 +123,12 @@ int assetManagerRoundTrip()
 {
     namespace fs = std::filesystem;
 
-    const fs::path tempRoot = fs::temp_directory_path() / "engine_asset_manager_smoke";
+    std::error_code canonicalTempError;
+    const fs::path canonicalTemp =
+        fs::weakly_canonical(fs::temp_directory_path(), canonicalTempError);
+    const fs::path tempRoot =
+        (canonicalTempError ? fs::temp_directory_path() : canonicalTemp) /
+        "engine_asset_manager_smoke";
     std::error_code removeError;
     fs::remove_all(tempRoot, removeError);
 
